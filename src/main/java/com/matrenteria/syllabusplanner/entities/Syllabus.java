@@ -1,13 +1,17 @@
 package com.matrenteria.syllabusplanner.entities;
 
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "syllabi")
@@ -31,6 +35,9 @@ public class Syllabus {
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    @OneToMany(mappedBy = "silabo", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<Evaluacion> evaluaciones = new ArrayList<>();
 
     public Syllabus() {
     }
@@ -87,5 +94,16 @@ public class Syllabus {
 
     public LocalDateTime getCreatedAt() {
         return createdAt;
+    }
+
+    public List<Evaluacion> getEvaluaciones() {
+        return evaluaciones;
+    }
+
+    @OneToMany(mappedBy = "silabo", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<HorarioClase> horarios = new ArrayList<>();
+
+    public List<HorarioClase> getHorarios() {
+        return horarios;
     }
 }

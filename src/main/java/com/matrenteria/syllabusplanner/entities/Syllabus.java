@@ -11,6 +11,9 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import java.util.List;
 
 @Entity
@@ -38,6 +41,13 @@ public class Syllabus {
 
     @OneToMany(mappedBy = "silabo", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Evaluacion> evaluaciones = new ArrayList<>();
+
+    @OneToMany(mappedBy = "silabo", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<HorarioClase> horarios = new ArrayList<>();
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "usuario_id")
+    private Usuario usuario;
 
     public Syllabus() {
     }
@@ -100,10 +110,15 @@ public class Syllabus {
         return evaluaciones;
     }
 
-    @OneToMany(mappedBy = "silabo", cascade = CascadeType.ALL, orphanRemoval = true)
-    private List<HorarioClase> horarios = new ArrayList<>();
-
     public List<HorarioClase> getHorarios() {
         return horarios;
+    }
+
+    public Usuario getUsuario() {
+        return usuario;
+    }
+    
+    public void setUsuario(Usuario usuario) {
+        this.usuario = usuario;
     }
 }

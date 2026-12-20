@@ -15,6 +15,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
@@ -94,6 +95,19 @@ public class GlobalExceptionHandler {
         return construirRespuesta(
                 HttpStatus.CONFLICT,
                 "La operación incumple una restricción de integridad en la base de datos",
+                peticion.getRequestURI(),
+                Map.of()
+        );
+    }
+
+    @ExceptionHandler(BadCredentialsException.class)
+    public ResponseEntity<ErrorResponse> manejarCredencialesInvalidas(
+            BadCredentialsException excepcion,
+            HttpServletRequest peticion) {
+
+        return construirRespuesta(
+                HttpStatus.UNAUTHORIZED,
+                "Correo o contraseña incorrectos",
                 peticion.getRequestURI(),
                 Map.of()
         );

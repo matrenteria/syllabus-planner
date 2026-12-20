@@ -7,6 +7,7 @@ import com.matrenteria.syllabusplanner.entities.Evaluacion;
 import com.matrenteria.syllabusplanner.entities.Syllabus;
 import com.matrenteria.syllabusplanner.repositories.EvaluacionRepository;
 import com.matrenteria.syllabusplanner.repositories.SyllabusRepository;
+import com.matrenteria.syllabusplanner.security.UsuarioAutenticadoService;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -22,24 +23,37 @@ public class EvaluacionService {
 
     private final EvaluacionRepository evaluacionRepository;
     private final SyllabusRepository syllabusRepository;
+    private final UsuarioAutenticadoService usuarioAutenticadoService;
 
-    public EvaluacionService(EvaluacionRepository evaluacionRepository, SyllabusRepository syllabusRepository) {
+    public EvaluacionService(
+            EvaluacionRepository evaluacionRepository,
+            SyllabusRepository syllabusRepository,
+            UsuarioAutenticadoService usuarioAutenticadoService) {
         this.evaluacionRepository = evaluacionRepository;
         this.syllabusRepository = syllabusRepository;
+        this.usuarioAutenticadoService = usuarioAutenticadoService;
     }
 
     @Transactional(readOnly = true)
     public List<EvaluacionResponse> listarPorSilabo(Long silaboId) {
-        verificarExistenciaSilabo(silaboId);
-        return evaluacionRepository.findBySilaboIdOrderByFechaEntregaAsc(silaboId).stream()
+        Long usuarioId = usuarioAutenticadoService.obtenerUsuarioActual().getId();
+        verificarPropiedadSilabo(silaboId, usuarioId);
+
+        return evaluacionRepository
+                .findBySilaboIdAndSilaboUsuarioIdOrderByFechaEntregaAsc(silaboId, usuarioId)
+                .stream()
                 .map(EvaluacionResponse::desde)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public List<EvaluacionResponse> listarProximas() {
+        Long usuarioId = usuarioAutenticadoService.obtenerUsuarioActual().getId();
         return evaluacionRepository
-                .findByNotaIsNullAndFechaEntregaGreaterThanOrderByFechaEntregaAsc(LocalDateTime.now())
+                .findBySilaboUsuarioIdAndNotaIsNullAndFechaEntregaGreaterThanOrderByFechaEntregaAsc(
+                        usuarioId,
+                        LocalDateTime.now()
+                )
                 .stream()
                 .map(EvaluacionResponse::desde)
                 .toList();
@@ -47,8 +61,12 @@ public class EvaluacionService {
 
     @Transactional(readOnly = true)
     public List<EvaluacionResponse> listarVencidasSinNota() {
+        Long usuarioId = usuarioAutenticadoService.obtenerUsuarioActual().getId();
         return evaluacionRepository
-                .findByNotaIsNullAndFechaEntregaLessThanEqualOrderByFechaEntregaAsc(LocalDateTime.now())
+                .findBySilaboUsuarioIdAndNotaIsNullAndFechaEntregaLessThanEqualOrderByFechaEntregaAsc(
+                        usuarioId,
+                        LocalDateTime.now()
+                )
                 .stream()
                 .map(EvaluacionResponse::desde)
                 .toList();
@@ -56,7 +74,8 @@ public class EvaluacionService {
 
     @Transactional
     public EvaluacionResponse crear(Long silaboId, EvaluacionRequest solicitud) {
-        Syllabus silabo = syllabusRepository.findById(silaboId)
+        Long usuarioId = usuarioAutenticadoService.obtenerUsuarioActual().getId();
+        Syllabus silabo = syllabusRepository.findByIdAndUsuarioId(silaboId, usuarioId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Sílabo no encontrado con id: " + silaboId
                 ));
@@ -74,7 +93,7 @@ public class EvaluacionService {
 
     @Transactional
     public EvaluacionResponse actualizar(Long id, EvaluacionRequest solicitud) {
-        Evaluacion evaluacion = obtenerOError(id);
+        Evaluacion evaluacion = obtenerDelUsuarioOError(id);
         Long silaboId = evaluacion.getSilabo().getId();
 
         BigDecimal otrosPesos = evaluacionRepository.sumarPesoPorSilaboIdExcluyendo(silaboId, id);
@@ -87,7 +106,7 @@ public class EvaluacionService {
 
     @Transactional
     public EvaluacionResponse registrarNota(Long id, NotaEvaluacionRequest solicitud) {
-        Evaluacion evaluacion = obtenerOError(id);
+        Evaluacion evaluacion = obtenerDelUsuarioOError(id);
 
         if (evaluacion.getFechaEntrega().isAfter(LocalDateTime.now())) {
             throw new ResponseStatusException(
@@ -104,7 +123,7 @@ public class EvaluacionService {
 
     @Transactional
     public void eliminar(Long id) {
-        Evaluacion evaluacion = obtenerOError(id);
+        Evaluacion evaluacion = obtenerDelUsuarioOError(id);
         evaluacionRepository.delete(evaluacion);
     }
 
@@ -126,16 +145,17 @@ public class EvaluacionService {
         }
     }
 
-    private void verificarExistenciaSilabo(Long silaboId) {
-        if (!syllabusRepository.existsById(silaboId)) {
+    private void verificarPropiedadSilabo(Long silaboId, Long usuarioId) {
+        if (!syllabusRepository.existsByIdAndUsuarioId(silaboId, usuarioId)) {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND, "Sílabo no encontrado con id: " + silaboId
             );
         }
     }
 
-    private Evaluacion obtenerOError(Long id) {
-        return evaluacionRepository.findById(id)
+    private Evaluacion obtenerDelUsuarioOError(Long id) {
+        Long usuarioId = usuarioAutenticadoService.obtenerUsuarioActual().getId();
+        return evaluacionRepository.findByIdAndSilaboUsuarioId(id, usuarioId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Evaluación no encontrada con id: " + id
                 ));

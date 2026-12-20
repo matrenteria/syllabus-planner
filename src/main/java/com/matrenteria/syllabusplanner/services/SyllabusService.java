@@ -3,7 +3,9 @@ package com.matrenteria.syllabusplanner.services;
 import com.matrenteria.syllabusplanner.dto.SyllabusRequest;
 import com.matrenteria.syllabusplanner.dto.SyllabusResponse;
 import com.matrenteria.syllabusplanner.entities.Syllabus;
+import com.matrenteria.syllabusplanner.entities.Usuario;
 import com.matrenteria.syllabusplanner.repositories.SyllabusRepository;
+import com.matrenteria.syllabusplanner.security.UsuarioAutenticadoService;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,59 +16,69 @@ import org.springframework.web.server.ResponseStatusException;
 public class SyllabusService {
 
     private final SyllabusRepository syllabusRepository;
+    private final UsuarioAutenticadoService usuarioAutenticadoService;
 
-    public SyllabusService(SyllabusRepository syllabusRepository) {
+    public SyllabusService(
+            SyllabusRepository syllabusRepository,
+            UsuarioAutenticadoService usuarioAutenticadoService) {
         this.syllabusRepository = syllabusRepository;
+        this.usuarioAutenticadoService = usuarioAutenticadoService;
     }
 
     @Transactional(readOnly = true)
     public List<SyllabusResponse> findAll(String academicTerm) {
-        List<Syllabus> syllabi = (academicTerm != null && !academicTerm.isBlank())
-                ? syllabusRepository.findByAcademicTerm(academicTerm)
-                : syllabusRepository.findAll();
+        Long usuarioId = usuarioAutenticadoService.obtenerUsuarioActual().getId();
 
-        return syllabi.stream()
+        List<Syllabus> silabos = (academicTerm != null && !academicTerm.isBlank())
+                ? syllabusRepository.findByUsuarioIdAndAcademicTerm(usuarioId, academicTerm)
+                : syllabusRepository.findByUsuarioId(usuarioId);
+
+        return silabos.stream()
                 .map(SyllabusResponse::from)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public SyllabusResponse findById(Long id) {
-        Syllabus syllabus = getOrThrow(id);
-        return SyllabusResponse.from(syllabus);
+        Syllabus silabo = obtenerDelUsuarioOError(id);
+        return SyllabusResponse.from(silabo);
     }
 
     @Transactional
     public SyllabusResponse create(SyllabusRequest request) {
-        Syllabus syllabus = new Syllabus(
+        Usuario usuarioActual = usuarioAutenticadoService.obtenerUsuarioActual();
+
+        Syllabus silabo = new Syllabus(
                 request.title(),
                 request.courseCode(),
                 request.academicTerm(),
                 request.description()
         );
-        return SyllabusResponse.from(syllabusRepository.save(syllabus));
+        silabo.setUsuario(usuarioActual);
+        return SyllabusResponse.from(syllabusRepository.save(silabo));
     }
 
     @Transactional
     public SyllabusResponse update(Long id, SyllabusRequest request) {
-        Syllabus syllabus = getOrThrow(id);
-        syllabus.setTitle(request.title());
-        syllabus.setCourseCode(request.courseCode());
-        syllabus.setAcademicTerm(request.academicTerm());
-        syllabus.setDescription(request.description());
-        return SyllabusResponse.from(syllabusRepository.save(syllabus));
+        Syllabus silabo = obtenerDelUsuarioOError(id);
+        silabo.setTitle(request.title());
+        silabo.setCourseCode(request.courseCode());
+        silabo.setAcademicTerm(request.academicTerm());
+        silabo.setDescription(request.description());
+        return SyllabusResponse.from(syllabusRepository.save(silabo));
     }
 
     @Transactional
     public void delete(Long id) {
-        Syllabus syllabus = getOrThrow(id);
-        syllabusRepository.delete(syllabus);
+        Syllabus silabo = obtenerDelUsuarioOError(id);
+        syllabusRepository.delete(silabo);
     }
 
-    private Syllabus getOrThrow(Long id) {
-        return syllabusRepository.findById(id)
+    private Syllabus obtenerDelUsuarioOError(Long id) {
+        Long usuarioId = usuarioAutenticadoService.obtenerUsuarioActual().getId();
+        return syllabusRepository.findByIdAndUsuarioId(id, usuarioId)
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Syllabus no encontrado con id: " + id
+                        HttpStatus.NOT_FOUND, "Sílabo no encontrado con id: " + id
                 ));
     }
 }

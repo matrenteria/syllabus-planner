@@ -6,6 +6,7 @@ import com.matrenteria.syllabusplanner.entities.HorarioClase;
 import com.matrenteria.syllabusplanner.entities.Syllabus;
 import com.matrenteria.syllabusplanner.repositories.HorarioClaseRepository;
 import com.matrenteria.syllabusplanner.repositories.SyllabusRepository;
+import com.matrenteria.syllabusplanner.security.UsuarioAutenticadoService;
 import java.util.Comparator;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -22,23 +23,27 @@ public class HorarioClaseService {
 
     private final HorarioClaseRepository horarioClaseRepository;
     private final SyllabusRepository syllabusRepository;
+    private final UsuarioAutenticadoService usuarioAutenticadoService;
 
     public HorarioClaseService(
             HorarioClaseRepository horarioClaseRepository,
-            SyllabusRepository syllabusRepository) {
+            SyllabusRepository syllabusRepository,
+            UsuarioAutenticadoService usuarioAutenticadoService) {
         this.horarioClaseRepository = horarioClaseRepository;
         this.syllabusRepository = syllabusRepository;
+        this.usuarioAutenticadoService = usuarioAutenticadoService;
     }
 
     @Transactional(readOnly = true)
     public List<HorarioClaseResponse> listarPorSilabo(Long silaboId) {
-        if (!syllabusRepository.existsById(silaboId)) {
+        Long usuarioId = usuarioAutenticadoService.obtenerUsuarioActual().getId();
+        if (!syllabusRepository.existsByIdAndUsuarioId(silaboId, usuarioId)) {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND, "Sílabo no encontrado con id: " + silaboId
             );
         }
 
-        return horarioClaseRepository.findBySilaboId(silaboId).stream()
+        return horarioClaseRepository.findBySilaboIdAndSilaboUsuarioId(silaboId, usuarioId).stream()
                 .sorted(ORDEN_SEMANAL)
                 .map(HorarioClaseResponse::desde)
                 .toList();
@@ -46,9 +51,10 @@ public class HorarioClaseService {
 
     @Transactional(readOnly = true)
     public List<HorarioClaseResponse> listarHorarioSemanal(String periodoAcademico) {
+        Long usuarioId = usuarioAutenticadoService.obtenerUsuarioActual().getId();
         List<HorarioClase> horarios = (periodoAcademico != null && !periodoAcademico.isBlank())
-                ? horarioClaseRepository.findBySilaboAcademicTerm(periodoAcademico)
-                : horarioClaseRepository.findAll();
+                ? horarioClaseRepository.findBySilaboUsuarioIdAndSilaboAcademicTerm(usuarioId, periodoAcademico)
+                : horarioClaseRepository.findBySilaboUsuarioId(usuarioId);
 
         return horarios.stream()
                 .sorted(ORDEN_SEMANAL)
@@ -58,7 +64,8 @@ public class HorarioClaseService {
 
     @Transactional
     public HorarioClaseResponse crear(Long silaboId, HorarioClaseRequest solicitud) {
-        Syllabus silabo = syllabusRepository.findById(silaboId)
+        Long usuarioId = usuarioAutenticadoService.obtenerUsuarioActual().getId();
+        Syllabus silabo = syllabusRepository.findByIdAndUsuarioId(silaboId, usuarioId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Sílabo no encontrado con id: " + silaboId
                 ));
@@ -66,6 +73,7 @@ public class HorarioClaseService {
         validarRangoHoras(solicitud);
 
         boolean hayCruce = horarioClaseRepository.existeCruceHorario(
+                usuarioId,
                 solicitud.diaSemana(),
                 silabo.getAcademicTerm(),
                 solicitud.horaInicio(),
@@ -89,10 +97,12 @@ public class HorarioClaseService {
 
     @Transactional
     public HorarioClaseResponse actualizar(Long id, HorarioClaseRequest solicitud) {
-        HorarioClase horario = obtenerOError(id);
+        Long usuarioId = usuarioAutenticadoService.obtenerUsuarioActual().getId();
+        HorarioClase horario = obtenerDelUsuarioOError(id, usuarioId);
         validarRangoHoras(solicitud);
 
         boolean hayCruce = horarioClaseRepository.existeCruceHorarioExcluyendo(
+                usuarioId,
                 solicitud.diaSemana(),
                 horario.getSilabo().getAcademicTerm(),
                 id,
@@ -114,7 +124,8 @@ public class HorarioClaseService {
 
     @Transactional
     public void eliminar(Long id) {
-        HorarioClase horario = obtenerOError(id);
+        Long usuarioId = usuarioAutenticadoService.obtenerUsuarioActual().getId();
+        HorarioClase horario = obtenerDelUsuarioOError(id, usuarioId);
         horarioClaseRepository.delete(horario);
     }
 
@@ -136,8 +147,8 @@ public class HorarioClaseService {
         horario.setProfesor(solicitud.profesor());
     }
 
-    private HorarioClase obtenerOError(Long id) {
-        return horarioClaseRepository.findById(id)
+    private HorarioClase obtenerDelUsuarioOError(Long id, Long usuarioId) {
+        return horarioClaseRepository.findByIdAndSilaboUsuarioId(id, usuarioId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Horario no encontrado con id: " + id
                 ));
